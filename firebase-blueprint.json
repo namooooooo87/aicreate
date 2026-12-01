@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicit administrator account entry for elevated server management.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "ServerCode": {
+      "title": "ServerCode",
+      "description": "Lookup index mapping a short join code to a game server ID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9_-]+$" },
+        "serverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serverName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["waiting", "open", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "serverId", "ownerId", "serverName", "status", "createdAt"]
+    },
+    "GameServer": {
+      "title": "GameServer",
+      "description": "An administrator-managed escape room courtroom server for students.",
+      "type": "object",
+      "properties": {
+        "serverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "joinCode": { "type": "string", "minLength": 4, "maxLength": 12, "pattern": "^[A-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "targetGrade": { "type": "string", "enum": ["중1", "중2", "중3", "전체"] },
+        "status": { "type": "string", "enum": ["waiting", "open", "closed"] },
+        "timeLimitMinutes": { "type": "integer" },
+        "activeCaseIds": { "type": "array" },
+        "customCaseIds": { "type": "array" },
+        "allowHints": { "type": "boolean" },
+        "requireReasoning": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "serverId",
+        "joinCode",
+        "name",
+        "description",
+        "targetGrade",
+        "status",
+        "timeLimitMinutes",
+        "activeCaseIds",
+        "customCaseIds",
+        "allowHints",
+        "requireReasoning",
+        "ownerId",
+        "ownerName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomCase": {
+      "title": "CustomCase",
+      "description": "Custom ethical dilemma case configured by an administrator for a specific server.",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "serverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "serverOwnerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "order": { "type": "integer" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "situation": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "puzzleQuestion": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "puzzleCode": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "puzzleHint": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "options": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "caseId",
+        "serverId",
+        "serverOwnerId",
+        "order",
+        "category",
+        "title",
+        "situation",
+        "puzzleQuestion",
+        "puzzleCode",
+        "puzzleHint",
+        "options",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServerParticipant": {
+      "title": "ServerParticipant",
+      "description": "A student participant's live progress inside a game server.",
+      "type": "object",
+      "properties": {
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "serverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "serverOwnerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "grade": { "type": "string", "enum": ["중1", "중2", "중3"] },
+        "currentStage": { "type": "integer" },
+        "completedCaseIds": { "type": "array" },
+        "totalScore": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "escaped"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentUid",
+        "serverId",
+        "serverOwnerId",
+        "nickname",
+        "grade",
+        "currentStage",
+        "completedCaseIds",
+        "totalScore",
+        "status",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "CaseSubmission": {
+      "title": "CaseSubmission",
+      "description": "A student's courtroom verdict, written reasoning, and AI Judge evaluation for one case.",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "serverId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "serverOwnerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "grade": { "type": "string", "enum": ["중1", "중2", "중3"] },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "caseTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "puzzleSolved": { "type": "boolean" },
+        "selectedOptionIndex": { "type": "integer" },
+        "selectedOptionLabel": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "reasoning": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "aiVerdictTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "aiFeedback": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "aiTakeaway": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "score": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "submissionId",
+        "serverId",
+        "serverOwnerId",
+        "studentUid",
+        "nickname",
+        "grade",
+        "caseId",
+        "caseTitle",
+        "puzzleSolved",
+        "selectedOptionIndex",
+        "selectedOptionLabel",
+        "reasoning",
+        "aiVerdictTitle",
+        "aiFeedback",
+        "aiTakeaway",
+        "score",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin role records"
+    },
+    "/serverCodes/{code}": {
+      "schema": { "$ref": "#/entities/ServerCode" },
+      "description": "Join code lookup documents for servers"
+    },
+    "/servers/{serverId}": {
+      "schema": { "$ref": "#/entities/GameServer" },
+      "description": "Game servers managed by teachers/admins"
+    },
+    "/servers/{serverId}/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/CustomCase" },
+      "description": "Custom courtroom cases added to a server"
+    },
+    "/servers/{serverId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/ServerParticipant" },
+      "description": "Students participating in a game server"
+    },
+    "/servers/{serverId}/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/CaseSubmission" },
+      "description": "Student ethical verdicts and AI Judge evaluations"
+    }
+  }
+}

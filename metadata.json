@@ -1,0 +1,6 @@
+{
+  "name": "AI 윤리 재판소: 시그널 이스케이프",
+  "description": "중학교 1~3학년을 위한 디지털 윤리·디지털 리터러시 방탈출 게임 및 AI 재판소, 관리자 서버 관리 웹 애플리케이션",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

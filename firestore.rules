@@ -1,0 +1,345 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 12 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'mandy03122@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role == 'admin' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidServerCode(data) {
+      return data.keys().hasAll(['code', 'serverId', 'ownerId', 'serverName', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'serverId', 'ownerId', 'serverName', 'status', 'createdAt']) &&
+        isValidCode(data.code) &&
+        isValidId(data.serverId) &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.serverName is string && data.serverName.size() >= 1 && data.serverName.size() <= 80 &&
+        data.status in ['waiting', 'open', 'closed'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGameServer(data) {
+      return data.keys().hasAll([
+          'serverId', 'joinCode', 'name', 'description', 'targetGrade',
+          'status', 'timeLimitMinutes', 'activeCaseIds', 'customCaseIds',
+          'allowHints', 'requireReasoning', 'ownerId', 'ownerName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'serverId', 'joinCode', 'name', 'description', 'targetGrade',
+          'status', 'timeLimitMinutes', 'activeCaseIds', 'customCaseIds',
+          'allowHints', 'requireReasoning', 'ownerId', 'ownerName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.serverId) &&
+        isValidCode(data.joinCode) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.targetGrade in ['중1', '중2', '중3', '전체'] &&
+        data.status in ['waiting', 'open', 'closed'] &&
+        data.timeLimitMinutes is int && data.timeLimitMinutes >= 5 && data.timeLimitMinutes <= 120 &&
+        data.activeCaseIds is list && data.activeCaseIds.size() >= 1 && data.activeCaseIds.size() <= 15 &&
+        data.activeCaseIds[0] is string &&
+        data.customCaseIds is list && data.customCaseIds.size() <= 10 &&
+        (data.customCaseIds.size() == 0 || data.customCaseIds[0] is string) &&
+        data.allowHints is bool &&
+        data.requireReasoning is bool &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCustomCase(data) {
+      return data.keys().hasAll([
+          'caseId', 'serverId', 'serverOwnerId', 'order', 'category',
+          'title', 'situation', 'puzzleQuestion', 'puzzleCode',
+          'puzzleHint', 'options', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'caseId', 'serverId', 'serverOwnerId', 'order', 'category',
+          'title', 'situation', 'puzzleQuestion', 'puzzleCode',
+          'puzzleHint', 'options', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.caseId) &&
+        isValidId(data.serverId) &&
+        data.serverOwnerId is string && data.serverOwnerId.size() >= 1 && data.serverOwnerId.size() <= 128 &&
+        data.order is int && data.order >= 1 && data.order <= 50 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.situation is string && data.situation.size() >= 1 && data.situation.size() <= 1000 &&
+        data.puzzleQuestion is string && data.puzzleQuestion.size() >= 1 && data.puzzleQuestion.size() <= 400 &&
+        data.puzzleCode is string && data.puzzleCode.size() >= 1 && data.puzzleCode.size() <= 20 &&
+        data.puzzleHint is string && data.puzzleHint.size() >= 1 && data.puzzleHint.size() <= 300 &&
+        data.options is list && data.options.size() >= 2 && data.options.size() <= 4 &&
+        data.options[0] is string &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll([
+          'studentUid', 'serverId', 'serverOwnerId', 'nickname', 'grade',
+          'currentStage', 'completedCaseIds', 'totalScore', 'status',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'studentUid', 'serverId', 'serverOwnerId', 'nickname', 'grade',
+          'currentStage', 'completedCaseIds', 'totalScore', 'status',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+        isValidId(data.serverId) &&
+        data.serverOwnerId is string && data.serverOwnerId.size() >= 1 && data.serverOwnerId.size() <= 128 &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 24 &&
+        data.grade in ['중1', '중2', '중3'] &&
+        data.currentStage is int && data.currentStage >= 0 && data.currentStage <= 20 &&
+        data.completedCaseIds is list && data.completedCaseIds.size() <= 20 &&
+        (data.completedCaseIds.size() == 0 || data.completedCaseIds[0] is string) &&
+        data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 2000 &&
+        data.status in ['active', 'escaped'] &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'submissionId', 'serverId', 'serverOwnerId', 'studentUid',
+          'nickname', 'grade', 'caseId', 'caseTitle', 'puzzleSolved',
+          'selectedOptionIndex', 'selectedOptionLabel', 'reasoning',
+          'aiVerdictTitle', 'aiFeedback', 'aiTakeaway', 'score', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'submissionId', 'serverId', 'serverOwnerId', 'studentUid',
+          'nickname', 'grade', 'caseId', 'caseTitle', 'puzzleSolved',
+          'selectedOptionIndex', 'selectedOptionLabel', 'reasoning',
+          'aiVerdictTitle', 'aiFeedback', 'aiTakeaway', 'score', 'createdAt'
+        ]) &&
+        isValidId(data.submissionId) &&
+        isValidId(data.serverId) &&
+        data.serverOwnerId is string && data.serverOwnerId.size() >= 1 && data.serverOwnerId.size() <= 128 &&
+        data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 24 &&
+        data.grade in ['중1', '중2', '중3'] &&
+        isValidId(data.caseId) &&
+        data.caseTitle is string && data.caseTitle.size() >= 1 && data.caseTitle.size() <= 100 &&
+        data.puzzleSolved is bool &&
+        data.selectedOptionIndex is int && data.selectedOptionIndex >= 0 && data.selectedOptionIndex <= 5 &&
+        data.selectedOptionLabel is string && data.selectedOptionLabel.size() >= 1 && data.selectedOptionLabel.size() <= 200 &&
+        data.reasoning is string && data.reasoning.size() >= 1 && data.reasoning.size() <= 800 &&
+        data.aiVerdictTitle is string && data.aiVerdictTitle.size() >= 1 && data.aiVerdictTitle.size() <= 100 &&
+        data.aiFeedback is string && data.aiFeedback.size() >= 1 && data.aiFeedback.size() <= 1500 &&
+        data.aiTakeaway is string && data.aiTakeaway.size() >= 1 && data.aiTakeaway.size() <= 400 &&
+        data.score is int && data.score >= 0 && data.score <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /serverCodes/{code} {
+      allow get: if isVerified() && isValidCode(code);
+      allow list: if isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidCode(code) && isValidServerCode(incoming()) &&
+        incoming().code == code &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidCode(code) && isValidServerCode(incoming()) &&
+        (isAdmin() || existing().ownerId == request.auth.uid) &&
+        incoming().code == existing().code &&
+        incoming().serverId == existing().serverId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['serverName', 'status']);
+      allow delete: if isVerified() && isValidCode(code) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /servers/{serverId} {
+      allow get: if isVerified() && isValidId(serverId);
+      allow list: if isVerified() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(serverId) && isValidGameServer(incoming()) &&
+        incoming().serverId == serverId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(serverId) && isValidGameServer(incoming()) &&
+        (isAdmin() || existing().ownerId == request.auth.uid) &&
+        incoming().serverId == existing().serverId &&
+        incoming().joinCode == existing().joinCode &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().ownerName == existing().ownerName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'targetGrade', 'status',
+          'timeLimitMinutes', 'activeCaseIds', 'customCaseIds',
+          'allowHints', 'requireReasoning', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(serverId) && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      match /cases/{caseId} {
+        allow get: if isVerified() && isValidId(serverId) && isValidId(caseId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid ||
+          exists(/databases/$(database)/documents/servers/$(serverId)/participants/$(request.auth.uid))
+        );
+        allow list: if isVerified() && (isAdmin() || existing().serverOwnerId == request.auth.uid);
+        allow create: if isVerified() && isValidId(serverId) && isValidId(caseId) && isValidCustomCase(incoming()) &&
+          incoming().caseId == caseId &&
+          incoming().serverId == serverId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/servers/$(serverId)) &&
+          (isAdmin() || get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid) &&
+          incoming().serverOwnerId == get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId;
+        allow update: if isVerified() && isValidId(serverId) && isValidId(caseId) && isValidCustomCase(incoming()) &&
+          (isAdmin() || get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid) &&
+          incoming().caseId == existing().caseId &&
+          incoming().serverId == existing().serverId &&
+          incoming().serverOwnerId == existing().serverOwnerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'category', 'title', 'situation', 'puzzleQuestion',
+            'puzzleCode', 'puzzleHint', 'options', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(serverId) && isValidId(caseId) &&
+          (isAdmin() || get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid);
+      }
+
+      match /participants/{participantId} {
+        allow get: if isVerified() && isValidId(serverId) && isValidId(participantId) && (
+          isAdmin() ||
+          participantId == request.auth.uid ||
+          get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          existing().serverOwnerId == request.auth.uid ||
+          existing().studentUid == request.auth.uid
+        );
+        allow create: if isVerified() && isValidId(serverId) && isValidId(participantId) &&
+          participantId == request.auth.uid &&
+          isValidParticipant(incoming()) &&
+          incoming().studentUid == request.auth.uid &&
+          incoming().serverId == serverId &&
+          incoming().currentStage == 0 &&
+          incoming().completedCaseIds.size() == 0 &&
+          incoming().totalScore == 0 &&
+          incoming().status == 'active' &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/servers/$(serverId)) &&
+          get(/databases/$(database)/documents/servers/$(serverId)).data.status == 'open' &&
+          incoming().serverOwnerId == get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId;
+        allow update: if isVerified() && isValidId(serverId) && isValidId(participantId) &&
+          isValidParticipant(incoming()) &&
+          incoming().studentUid == existing().studentUid &&
+          incoming().serverId == existing().serverId &&
+          incoming().serverOwnerId == existing().serverOwnerId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid ||
+            (
+              participantId == request.auth.uid &&
+              get(/databases/$(database)/documents/servers/$(serverId)).data.status == 'open' &&
+              existing().status != 'escaped' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'nickname', 'grade', 'currentStage', 'completedCaseIds', 'totalScore', 'status', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerified() && isValidId(serverId) && isValidId(participantId) && (
+          isAdmin() ||
+          participantId == request.auth.uid ||
+          get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid
+        );
+      }
+
+      match /submissions/{submissionId} {
+        allow get: if isVerified() && isValidId(serverId) && isValidId(submissionId) && (
+          isAdmin() ||
+          existing().studentUid == request.auth.uid ||
+          get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid
+        );
+        allow list: if isVerified() && (
+          isAdmin() ||
+          existing().serverOwnerId == request.auth.uid ||
+          existing().studentUid == request.auth.uid
+        );
+        allow create: if isVerified() && isValidId(serverId) && isValidId(submissionId) &&
+          isValidSubmission(incoming()) &&
+          incoming().submissionId == submissionId &&
+          submissionId == request.auth.uid + '_' + incoming().caseId &&
+          incoming().serverId == serverId &&
+          incoming().studentUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/servers/$(serverId)) &&
+          get(/databases/$(database)/documents/servers/$(serverId)).data.status == 'open' &&
+          incoming().serverOwnerId == get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId &&
+          exists(/databases/$(database)/documents/servers/$(serverId)/participants/$(request.auth.uid));
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(serverId) && isValidId(submissionId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/servers/$(serverId)).data.ownerId == request.auth.uid
+        );
+      }
+    }
+  }
+}
